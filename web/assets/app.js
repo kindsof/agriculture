@@ -1081,7 +1081,6 @@
         selectSite(site.id, { fly: !initial, focus: !initial });
       }
     }
-  }
 
     // Deep link for a region archive: #?reg=jiangnan&dossier=1.  It also makes
     // the whole dossier render path reachable without a click, which matters

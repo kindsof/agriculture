@@ -12,6 +12,9 @@
 """
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'web')
@@ -80,6 +83,65 @@ class ScriptTest(unittest.TestCase):
             else:
                 self.assertIn('ui.js', html, '%s 没挂 ui.js' % page)
                 self.assertIn('shell(', html, '%s 没调 shell()，没有统一顶栏页脚' % page)
+
+
+def modern_node():
+    """找一个能解析 ?. / catch{} 的 node；系统那个是 v10，会把好代码报成语法错。"""
+    cands = []
+    if os.environ.get('NODE_BIN'):
+        cands.append(os.environ['NODE_BIN'])
+    cands.append('/home/zjz/nongye/.node20/bin/node')
+    found = shutil.which('node')
+    if found:
+        cands.append(found)
+    for path in cands:
+        try:
+            out = subprocess.run([path, '-v'], capture_output=True, text=True, timeout=10).stdout
+            major = int(out.strip().lstrip('v').split('.')[0])
+        except Exception:
+            continue
+        if major >= 14:
+            return path
+    return None
+
+
+class SyntaxTest(unittest.TestCase):
+    """所有前端 JS 必须能通过语法解析。
+
+    起因：提交 3ab918e 把深链代码块插到了 restoreFromHash() 的右花括号**外面**，
+    多出一个 `}` —— app.js 整体解析失败，地图页所有交互都不动，而 API 日志全 200、
+    截图也看不出区别（Firefox --screenshot 不执行页面 JS）。上面的正则只能抓
+    已知形态，括号失衡这类只有解析器知道。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.node = modern_node()
+        if not cls.node:
+            raise unittest.SkipTest('没有 node>=14（设 NODE_BIN 指向现代 node）')
+
+    def check_source(self, label, source, module):
+        # --check 按扩展名判语言：模块要写成 .mjs
+        with tempfile.NamedTemporaryFile('w', suffix='.mjs' if module else '.js',
+                                        encoding='utf-8', delete=False) as f:
+            f.write(source)
+            tmp = f.name
+        try:
+            r = subprocess.run([self.node, '--check', tmp],
+                               capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 0,
+                             '%s 语法不通：%s' % (label, r.stderr.strip()[:400]))
+        finally:
+            os.unlink(tmp)
+
+    def test_assets_parse(self):
+        self.check_source('assets/app.js', read('assets/app.js'), module=False)
+        self.check_source('assets/ui.js', read('assets/ui.js'), module=True)
+
+    def test_inline_page_scripts_parse(self):
+        for page in PAGES:
+            for i, body in enumerate(inline_scripts(read(page))):
+                self.check_source('%s 内联脚本#%d' % (page, i), body, module=True)
 
 
 if __name__ == '__main__':
