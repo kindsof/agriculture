@@ -88,10 +88,22 @@ curl http://127.0.0.1:8000/api/sites/qingtian-rice-fish
 ## 测试
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v   # 数据、校验、生成物、API、前端静态闸
+NODE_BIN=/home/zjz/nongye/.node20/bin/node python3 -m unittest discover -s tests -v
+./tests/run_dom.sh                          # 前端运行时冒烟（jsdom 真跑页面 JS）
 ```
 
-测试覆盖数据模式、坐标落省校验、生成文件是否最新、统计一致性，以及静态页面与 API 的主要响应。
+测试覆盖数据模式、坐标落省校验、生成文件是否最新、统计一致性、静态页面与 API 的
+主要响应，以及两道专门给前端设的闸：
+
+- **语法**：`node --check` 逐个解析 `assets/*.js` 与各页内联脚本。提交 3ab918e
+  把一段代码插到了 `restoreFromHash()` 的右花括号外面，多出一个 `}`，地图页所有
+  交互从此不动——而 API 日志全 200、截图也看不出区别（截图不执行页面 JS）。
+- **运行时**：`tests/run_dom.sh` 用 jsdom 把六个页面真跑一遍（真发 API 请求、
+  真执行脚本），断言首页统计、检索高亮与分页、书目、阅读页正文与命中导航、
+  24 节气、地图容器/散点/农区抽屉都真的渲染出来。jsdom 没排版引擎，所以给它
+  桩了 `matchMedia`、`scrollIntoView`、SVG 探测与 `#map` 的 1200×800 视口，
+  否则会伪造出「站点没打点」。
 
 ## 目录
 
@@ -100,7 +112,7 @@ web/
 ├── index.html              # 页面结构
 ├── assets/
 │   ├── app.js              # 地图、筛选、详情、深链接
-│   └── style.css           # 宣纸/赭石/青绿视觉
+│   └── style.css           # 冷色极简视觉（令牌与 ui.css 同名同值）
 ├── data/
 │   ├── sites.yaml          # 权威数据
 │   ├── sites.geojson       # 生成数据
